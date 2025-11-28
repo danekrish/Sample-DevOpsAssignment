@@ -1,0 +1,31 @@
+version: 0.2
+
+env:
+  variables:
+    AWS_DEFAULT_REGION: "ap-south-1"
+    CLUSTER_NAME: "novintix-eks"
+    HELM_CHART_PATH: "k8s/helm-chart"
+    RELEASE_NAME: "novintix-app"
+    NAMESPACE: "novintix"
+  parameter-store:
+    AWS_ACCOUNT_ID: "/novintix/account-id"
+
+phases:
+  install:
+    commands:
+      - curl -o kubectl https://amazon-eks.s3.us-west-2.amazonaws.com/1.30.0/2024-05-10/bin/linux/amd64/kubectl
+      - chmod +x kubectl && mv kubectl /usr/local/bin/
+      - curl https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash
+  pre_build:
+    commands:
+      - aws eks update-kubeconfig --name $CLUSTER_NAME --region $AWS_DEFAULT_REGION
+  build:
+    commands:
+      - IMAGE_REPO_NAME="novintix-devops-assignment"
+      - IMAGE_TAG=$(cat imagedefinitions.json | jq -r '.[0].imageUri' | awk -F: '{print $2}')
+      - IMAGE_URI="${AWS_ACCOUNT_ID}.dkr.ecr.${AWS_DEFAULT_REGION}.amazonaws.com/${IMAGE_REPO_NAME}:${IMAGE_TAG}"
+      - kubectl create namespace $NAMESPACE --dry-run=client -o yaml | kubectl apply -f -
+      - helm upgrade --install $RELEASE_NAME $HELM_CHART_PATH \
+          --namespace $NAMESPACE \
+          --set image.repository=${AWS_ACCOUNT_ID}.dkr.ecr.${AWS_DEFAULT_REGION}.amazonaws.com/${IMAGE_REPO_NAME} \
+          --set image.tag=${IMAGE_TAG}

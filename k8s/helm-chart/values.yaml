@@ -1,0 +1,31 @@
+replicaCount: 2
+
+image:
+  repository: "REPLACE_WITH_ECR_REPO"
+  tag: "latest"
+  pullPolicy: IfNotPresent
+
+service:
+  type: ClusterIP
+  port: 80
+  targetPort: 3000
+
+ingress:
+  enabled: true
+  className: alb
+  hosts:
+    - host: novintix-devops.example.com
+      paths:
+        - path: /
+          pathType: Prefix
+  tls: []
+
+resources: {}
+
+livenessProbe:
+  path: /health
+  port: 3000
+
+readinessProbe:
+  path: /health
+  port: 3000

@@ -1,0 +1,6 @@
+apiVersion: v2
+name: novintix-devops-app
+description: Helm chart for NovintiX DevOps assignment Node.js API
+type: application
+version: 0.1.0
+appVersion: "1.0.0"

@@ -1,0 +1,44 @@
+version: 0.2
+
+env:
+  variables:
+    IMAGE_REPO_NAME: "novintix-devops-assignment"
+    AWS_DEFAULT_REGION: "ap-south-1"
+  parameter-store:
+    AWS_ACCOUNT_ID: "/novintix/account-id"
+
+phases:
+  install:
+    runtime-versions:
+      nodejs: 20
+    commands:
+      - echo "Installing dependencies"
+      - cd app
+      - npm install
+  pre_build:
+    commands:
+      - echo "Running tests"
+      - npm test
+      - cd ..
+      - echo "Logging into ECR"
+      - aws --version
+      - aws ecr get-login-password --region $AWS_DEFAULT_REGION | docker login --username AWS --password-stdin ${AWS_ACCOUNT_ID}.dkr.ecr.${AWS_DEFAULT_REGION}.amazonaws.com
+      - IMAGE_TAG=${CODEBUILD_RESOLVED_SOURCE_VERSION:-latest}
+      - echo "IMAGE_TAG=$IMAGE_TAG"
+  build:
+    commands:
+      - echo "Building Docker image"
+      - docker build -t ${IMAGE_REPO_NAME}:$IMAGE_TAG -f docker/Dockerfile .
+      - echo "Running Trivy scan"
+      - trivy image --exit-code 1 --severity HIGH,CRITICAL ${IMAGE_REPO_NAME}:$IMAGE_TAG || { echo "Trivy scan failed"; exit 1; }
+  post_build:
+    commands:
+      - echo "Tagging and pushing image to ECR"
+      - docker tag ${IMAGE_REPO_NAME}:$IMAGE_TAG ${AWS_ACCOUNT_ID}.dkr.ecr.${AWS_DEFAULT_REGION}.amazonaws.com/${IMAGE_REPO_NAME}:$IMAGE_TAG
+      - docker push ${AWS_ACCOUNT_ID}.dkr.ecr.${AWS_DEFAULT_REGION}.amazonaws.com/${IMAGE_REPO_NAME}:$IMAGE_TAG
+      - printf '[{"name":"app","imageUri":"%s"}]' ${AWS_ACCOUNT_ID}.dkr.ecr.${AWS_DEFAULT_REGION}.amazonaws.com/${IMAGE_REPO_NAME}:$IMAGE_TAG > imagedefinitions.json
+artifacts:
+  files:
+    - imagedefinitions.json
+    - k8s/helm-chart/**/*
+    - iac/**/*
